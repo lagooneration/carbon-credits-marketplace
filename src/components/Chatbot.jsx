@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { useAppContext } from '../context/AppContext';
+import { calculateTotalStats, ITEM_CONFIG, ITEM_TYPES } from '../utils/GameLogic';
 import './Chatbot.css';
 
 // NOTE: For the chatbot to work, you need to:
@@ -12,13 +14,16 @@ const Chatbot = () => {
     const [messages, setMessages] = useState([
         {
             role: 'bot',
-            text: "Hello! I'm here to help you with information about carbon credits and our marketplace. How can I assist you today?"
+            text: "Hello! I'm here to help you with your carbon credits journey. I can answer questions about your planted items, revenue, carbon impact, and more. How can I assist you today?"
         }
     ]);
     const [inputValue, setInputValue] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const messagesEndRef = useRef(null);
     const inputRef = useRef(null);
+
+    // Get app context
+    const { plantedItems, activeSection } = useAppContext();
 
     // Initialize Gemini API
     const genAI = new GoogleGenerativeAI(import.meta.env.VITE_GEMINI_API_KEY || '');
@@ -60,19 +65,61 @@ const Chatbot = () => {
             // Generate response using Gemini API
             const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
 
+            // Calculate current stats
+            const stats = calculateTotalStats(plantedItems);
+
+            // Build detailed context about planted items
+            let itemsBreakdown = '';
+            if (plantedItems.length > 0) {
+                const treesCount = stats.itemCounts[ITEM_TYPES.TREE];
+                const solarCount = stats.itemCounts[ITEM_TYPES.SOLAR];
+                const windCount = stats.itemCounts[ITEM_TYPES.WIND];
+
+                itemsBreakdown = `\nCurrent planted items:
+- Trees: ${treesCount} (${treesCount * ITEM_CONFIG[ITEM_TYPES.TREE].carbonCreditsPerYear} kg CO₂/year, $${treesCount * ITEM_CONFIG[ITEM_TYPES.TREE].currencyPerYear}/year revenue)
+- Solar Panels: ${solarCount} (${solarCount * ITEM_CONFIG[ITEM_TYPES.SOLAR].carbonCreditsPerYear} kg CO₂/year, $${solarCount * ITEM_CONFIG[ITEM_TYPES.SOLAR].currencyPerYear}/year revenue)
+- Wind Turbines: ${windCount} (${windCount * ITEM_CONFIG[ITEM_TYPES.WIND].carbonCreditsPerYear} kg CO₂/year, $${windCount * ITEM_CONFIG[ITEM_TYPES.WIND].currencyPerYear}/year revenue)
+
+Total Statistics:
+- Total Items: ${plantedItems.length}
+- Total CO₂ Offset: ${stats.totalCarbonCredits} kg/year
+- Total Revenue: $${stats.totalCurrency}/year
+- Total Investment: $${stats.totalCost}`;
+            } else {
+                itemsBreakdown = '\nThe user has not planted any items yet.';
+            }
+
+            // Get section context
+            const sectionContext = {
+                'landing': 'The user is on the landing page.',
+                'methods': 'The user is viewing renewable methods (trees, solar panels, wind turbines).',
+                'map': 'The user is on the interactive map where they can plant items.',
+                'vendors': 'The user is viewing vendors and budget information.'
+            };
+
             // Create context about the carbon credits marketplace
-            const context = `You are a helpful assistant for a Carbon Credits Marketplace platform. 
-      This platform helps connect carbon credit generators (renewable energy projects, reforestation) 
-      with buyers looking to offset their carbon footprint. The platform features:
-      - User registration and profiles
-      - Credit listing and discovery
-      - Secure transactions
-      - Portfolio management
-      - Verification and certification integration
-      
-      IMPORTANT: Keep your response concise and limited to around 100 words.
-      
-      User question: ${userMessage}`;
+            const context = `You are a helpful assistant for a Carbon Credits Marketplace platform called "Citizen Corrects". 
+This is an interactive application where users can plant trees, solar panels, and wind turbines on a map to generate carbon credits and revenue.
+
+CURRENT APP STATE:
+- Current Section: ${sectionContext[activeSection] || 'Unknown section'}
+${itemsBreakdown}
+
+ITEM INFORMATION:
+- Tree: Costs $${ITEM_CONFIG[ITEM_TYPES.TREE].cost}, generates ${ITEM_CONFIG[ITEM_TYPES.TREE].carbonCreditsPerYear} kg CO₂/year, earns $${ITEM_CONFIG[ITEM_TYPES.TREE].currencyPerYear}/year
+- Solar Panel: Costs $${ITEM_CONFIG[ITEM_TYPES.SOLAR].cost}, generates ${ITEM_CONFIG[ITEM_TYPES.SOLAR].carbonCreditsPerYear} kg CO₂/year, earns $${ITEM_CONFIG[ITEM_TYPES.SOLAR].currencyPerYear}/year
+- Wind Turbine: Costs $${ITEM_CONFIG[ITEM_TYPES.WIND].cost}, generates ${ITEM_CONFIG[ITEM_TYPES.WIND].carbonCreditsPerYear} kg CO₂/year, earns $${ITEM_CONFIG[ITEM_TYPES.WIND].currencyPerYear}/year
+
+PLATFORM FEATURES:
+- Interactive map for planting renewable energy items
+- Real-time statistics tracking (CO₂ offset, revenue, investment)
+- 3D forest visualization for planted trees
+- Vendor marketplace for purchasing items
+- Carbon credit generation and tracking
+
+IMPORTANT: Keep your response concise and limited to around 100 words. Use the current app state to provide personalized, relevant answers. If the user asks about their stats, revenue, or items, use the actual numbers from their current state above.
+
+User question: ${userMessage}`;
 
             const result = await model.generateContent(context);
             const response = await result.response;

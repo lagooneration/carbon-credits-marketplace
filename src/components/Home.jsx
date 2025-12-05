@@ -3,6 +3,7 @@ import LandingPage from './LandingPage';
 import MapExplorerWithMap from './MapExplorerWithMap';
 import RenewableMethods from './RenewableMethods';
 import Vendors from './Vendors';
+import { useAppContext } from '../context/AppContext';
 
 const SECTIONS = {
     LANDING: 'landing',
@@ -12,9 +13,8 @@ const SECTIONS = {
 };
 
 function Home() {
-    const [activeSection, setActiveSection] = useState(SECTIONS.LANDING);
+    const { plantedItems, setPlantedItems, activeSection, setActiveSection } = useAppContext();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-    const [plantedItems, setPlantedItems] = useState([]);
 
     const getTransformValue = () => {
         switch (activeSection) {
